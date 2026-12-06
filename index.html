@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>秘密通话 - 终极离线双向转换器</title>
+    <style>
+        body { font-family: 'Microsoft YaHei', sans-serif; max-width: 600px; margin: 40px auto; padding: 20px; background: #f4f7f6; color: #333; }
+        h2 { text-align: center; color: #1b4332; margin-bottom: 30px; }
+        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        textarea { width: 100%; height: 120px; margin-bottom: 15px; padding: 12px; font-size: 16px; border: 1px solid #cbd5e1; border-radius: 8px; resize: vertical; box-sizing: border-box; font-family: monospace; }
+        textarea:focus { outline: none; border-color: #2d6a4f; box-shadow: 0 0 0 3px rgba(45,106,79,0.1); }
+        .btn-group { display: flex; gap: 12px; margin-bottom: 20px; }
+        button { flex: 1; padding: 14px; font-size: 16px; font-weight: bold; cursor: pointer; background: #2d6a4f; color: white; border: none; border-radius: 8px; transition: background 0.2s; }
+        button:hover { background: #1b4332; }
+        button.btn-decode { background: #e07a5f; }
+        button.btn-decode:hover { background: #d06b50; }
+        .label { font-weight: bold; margin-bottom: 8px; display: block; color: #475569; }
+        .tips { font-size: 13px; color: #64748b; text-align: center; margin-top: 15px; }
+        .status { text-align: center; font-size: 12px; color: #ef4444; margin-bottom: 10px; display: none; }
+    </style>
+</head>
+<body>
+
+    <h2>🕵️ 秘密通话转码器 (终极版)</h2>
+    <div class="status" id="status">正在生成密码本，请稍候...</div>
+
+    <div class="card">
+        <span class="label">📝 输入内容：</span>
+        <textarea id="inputText" placeholder="在这里输入正常文字，或者粘贴你要解密的乱码..."></textarea>
+
+        <div class="btn-group">
+            <button onclick="encodeText()">正常文字 ➡️ 乱码 (加密)</button>
+            <button class="btn-decode" onclick="decodeText()">乱码 ➡️ 正常文字 (解密)</button>
+        </div>
+
+        <span class="label">🔍 转换结果：</span>
+        <textarea id="outputText" placeholder="结果会显示在这里..." readonly></textarea>
+    </div>
+
+    <div class="tips">💡 提示：本工具使用浏览器底层黑科技生成密码本，完全离线运行，绝对安全。</div>
+
+    <script>
+        const inputEl = document.getElementById('inputText');
+        const outputEl = document.getElementById('outputText');
+        const statusEl = document.getElementById('status');
+
+        // 存放 GBK 字符和字节的映射字典
+        const gbkDict = {};
+
+        // 初始化时，生成 GBK 反查字典（耗时极短，约 10 毫秒）
+        function initGBKDict() {
+            statusEl.style.display = 'block';
+            statusEl.innerText = "正在生成密码本...";
+            
+            // 利用浏览器原生 TextDecoder 生成所有 GBK 双字节字符
+            for (let i = 0x81; i <= 0xFE; i++) {
+                for (let j = 0x40; j <= 0xFE; j++) {
+                    if (j === 0x7F) continue;
+                    const bytes = new Uint8Array([i, j]);
+                    const char = new TextDecoder('gbk').decode(bytes);
+                    // 排除无法解析的替换字符
+                    if (char !== '\uFFFD' && !gbkDict[char]) {
+                        gbkDict[char] = [i, j];
+                    }
+                }
+            }
+            statusEl.style.display = 'none';
+        }
+        
+        // 页面加载完成后立即生成字典
+        window.onload = initGBKDict;
+
+        // 加密：正常文字 -> 乱码
+        function encodeText() {
+            const input = inputEl.value;
+            if (!input) return;
+            try {
+                // 1. 正常文字转为 UTF-8 字节
+                const bytes = new TextEncoder().encode(input);
+                // 2. 强行用 GBK 去解读，生成乱码
+                const result = new TextDecoder('gbk').decode(bytes);
+                outputEl.value = result;
+            } catch (e) {
+                outputEl.value = "加密失败：" + e.message;
+            }
+        }
+
+        // 解密：乱码 -> 正常文字
+        function decodeText() {
+            const input = inputEl.value;
+            if (!input) return;
+            try {
+                const bytes = [];
+                // 遍历每一个乱码字符，去字典里反查它的 GBK 字节
+                for (let i = 0; i < input.length; i++) {
+                    const char = input[i];
+                    const code = char.charCodeAt(0);
+                    
+                    if (code < 0x80) {
+                        // ASCII 字符直接推入
+                        bytes.push(code);
+                    } else if (gbkDict[char]) {
+                        // 查字典，找到对应的双字节，推入数组
+                        bytes.push(gbkDict[char][0], gbkDict[char][1]);
+                    } else {
+                        // 如果碰到字典里没有的字符（极少数情况），直接推入它的 UTF-8 字节兜底
+                        const fallbackBytes = new TextEncoder().encode(char);
+                        bytes.push(...fallbackBytes);
+                    }
+                }
+                // 把还原出来的字节，用 UTF-8 解码成正常文字
+                const result = new TextDecoder('utf-8').decode(new Uint8Array(bytes));
+                outputEl.value = result;
+            } catch (e) {
+                outputEl.value = "解密失败：" + e.message;
+            }
+        }
+    </script>
+</body>
+</html>
